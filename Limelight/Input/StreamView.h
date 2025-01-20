@@ -27,6 +27,7 @@
 @property (nonatomic) UIResponder* touchHandler;
 
 - (void) setupStreamView:(ControllerSupport*)controllerSupport
+       withExternalScene:(UIWindowScene *)externalScene
      interactionDelegate:(id<UserInteractionDelegate>)interactionDelegate
                   config:(StreamConfiguration*)streamConfig;
 - (void) showOnScreenControls;

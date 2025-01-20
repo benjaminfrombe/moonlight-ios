@@ -52,6 +52,11 @@
     PlotMetrics _frameDropMetrics;
     PlotMetrics _frameQueueMetrics;
 
+    UIWindowScene *_mainScene;
+    UIWindowScene *_externalScene;
+    UIWindow *_extWindow;
+    UIView *_renderView;
+
 #if TARGET_OS_TV
     UITapGestureRecognizer *_menuTapGestureRecognizer;
     UITapGestureRecognizer *_menuDoubleTapGestureRecognizer;
@@ -68,7 +73,9 @@
 - (void)viewDidAppear:(BOOL)animated
 {
     [super viewDidAppear:animated];
-    
+
+    Log(LOG_I, @"StreamFrameViewController viewDidAppear");
+
 #if !TARGET_OS_TV
     [[self revealViewController] setPrimaryViewController:self];
 #endif
@@ -98,11 +105,26 @@
 - (void)viewDidLoad
 {
     [super viewDidLoad];
-    
+
+    _mainScene = nil;
+    _externalScene = nil;
+    if (@available(iOS 16.0, *)) {
+        for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if (scene.session.role == UIWindowSceneSessionRoleApplication) {
+                _mainScene = scene;
+            }
+            // grab the external display scene when using external display
+            else if (scene.session.role == UIWindowSceneSessionRoleExternalDisplayNonInteractive) {
+                _externalScene = scene;
+            }
+        }
+        Log(LOG_I, @"StreamFrameViewController viewDidLoad, with external scene: %@ on screen %@", _externalScene.description, _externalScene.screen);
+    }
+
     [self.navigationController setNavigationBarHidden:YES animated:YES];
-    
+
     [UIApplication sharedApplication].idleTimerDisabled = YES;
-    
+
     _settings = [[[DataManager alloc] init] getSettings];
 
     _stageLabel = [[UILabel alloc] init];
@@ -112,7 +134,7 @@
     _stageLabel.textAlignment = NSTextAlignmentCenter;
     _stageLabel.textColor = [UIColor whiteColor];
     _stageLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2);
-    
+
     _spinner = [[UIActivityIndicatorView alloc] init];
     [_spinner setUserInteractionEnabled:NO];
 #if TARGET_OS_TV
@@ -123,10 +145,16 @@
     [_spinner sizeToFit];
     [_spinner startAnimating];
     _spinner.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2 - _stageLabel.frame.size.height - _spinner.frame.size.height);
-    
+
     _controllerSupport = [[ControllerSupport alloc] initWithConfig:self.streamConfig delegate:self];
     _inactivityTimer = nil;
-    
+
+    _streamView = [[StreamView alloc] initWithFrame:self.view.frame];
+    [_streamView setupStreamView:_controllerSupport
+               withExternalScene:_externalScene
+             interactionDelegate:self
+                          config:self.streamConfig];
+
 #if TARGET_OS_TV
     if (!_menuTapGestureRecognizer || !_menuDoubleTapGestureRecognizer || !_playPauseTapGestureRecognizer || !_remoteDoubleSelectRecognizer) {
         _menuTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(controllerPauseButtonPressed:)];
@@ -134,7 +162,7 @@
 
         _playPauseTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(controllerPlayPauseButtonPressed:)];
         _playPauseTapGestureRecognizer.allowedPressTypes = @[@(UIPressTypePlayPause)];
-        
+
         _menuDoubleTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(controllerPauseButtonDoublePressed:)];
         _menuDoubleTapGestureRecognizer.numberOfTapsRequired = 2;
         [_menuTapGestureRecognizer requireGestureRecognizerToFail:_menuDoubleTapGestureRecognizer];
@@ -144,7 +172,7 @@
         _remoteDoubleSelectRecognizer.numberOfTapsRequired = 2;
         _remoteDoubleSelectRecognizer.allowedPressTypes = @[@(UIPressTypeSelect)];
     }
-    
+
     [self.view addGestureRecognizer:_menuTapGestureRecognizer];
     [self.view addGestureRecognizer:_menuDoubleTapGestureRecognizer];
     [self.view addGestureRecognizer:_playPauseTapGestureRecognizer];
@@ -155,7 +183,7 @@
     _exitSwipeRecognizer.edges = UIRectEdgeLeft;
     _exitSwipeRecognizer.delaysTouchesBegan = NO;
     _exitSwipeRecognizer.delaysTouchesEnded = NO;
-    
+
     [self.view addGestureRecognizer:_exitSwipeRecognizer];
 
     _topSwipeRecognizer = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(topSwiped)];
@@ -184,37 +212,59 @@
 
     _tipLabel = [[UILabel alloc] init];
     [_tipLabel setUserInteractionEnabled:NO];
-    
+
 #if TARGET_OS_TV
     [_tipLabel setText:@"Tip: Tap the Play/Pause button on the Apple TV Remote to disconnect from your PC. Double-click Select for stats."];
 #else
     [_tipLabel setText:@"Tip: Swipe from the left edge to disconnect from your PC. Swipe down with 2 fingers for stats."];
 #endif
-    
+
     [_tipLabel sizeToFit];
     _tipLabel.textColor = [UIColor whiteColor];
     _tipLabel.textAlignment = NSTextAlignmentCenter;
     _tipLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height * 0.9);
-    
+
+    // when using an external display, create a new window sized to the external display, for use by StreamManager
+    _extWindow = nil;
+    _renderView = _streamView;
+    if (_externalScene != nil) {
+        _extWindow = [[UIWindow alloc] initWithFrame:_externalScene.screen.bounds];
+        _extWindow.windowScene = _externalScene;
+        _renderView = [[UIView alloc] initWithFrame:_externalScene.screen.bounds];
+        [_extWindow addSubview:_renderView];
+        _extWindow.hidden = NO;
+    }
+
     _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
-                                            renderView:_streamView
+                                     withExternalScene:_externalScene
+                                            renderView:_renderView
                                    connectionCallbacks:self];
     NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
-    
+
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(applicationWillResignActive:)
                                                  name:UIApplicationWillResignActiveNotification
                                                object:nil];
-    
+
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(applicationDidBecomeActive:)
                                                  name: UIApplicationDidBecomeActiveNotification
                                                object: nil];
-    
+
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(applicationDidEnterBackground:)
                                                  name: UIApplicationDidEnterBackgroundNotification
+                                               object: nil];
+
+    [[NSNotificationCenter defaultCenter] addObserver: self
+                                             selector: @selector(extScreenDidConnect:)
+                                                 name: UIScreenDidConnectNotification
+                                               object: nil];
+
+    [[NSNotificationCenter defaultCenter] addObserver: self
+                                             selector: @selector(extScreenDidDisconnect:)
+                                                 name: UIScreenDidDisconnectNotification
                                                object: nil];
 
 #if 0
@@ -224,13 +274,13 @@
                                              selector: @selector(keyboardWillShow:)
                                                  name: UIKeyboardWillShowNotification
                                                object: nil];
-    
+
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(keyboardWillHide:)
                                                  name: UIKeyboardWillHideNotification
                                                object: nil];
 #endif
-    
+
     // Only enable scroll and zoom in absolute touch mode
     if (_settings.absoluteTouchMode) {
         _scrollView = [[UIScrollView alloc] initWithFrame:self.view.frame];
@@ -241,7 +291,7 @@
         [_scrollView setShowsVerticalScrollIndicator:NO];
         [_scrollView setDelegate:self];
         [_scrollView setMaximumZoomScale:10.0f];
-        
+
         // Add StreamView inside a UIScrollView for absolute mode
         [_scrollView addSubview:_streamView];
         [self.view addSubview:_scrollView];
@@ -250,7 +300,7 @@
         // Add StreamView directly in relative mode
         [self.view addSubview:_streamView];
     }
-    
+
     [self.view addSubview:_stageLabel];
     [self.view addSubview:_spinner];
     [self.view addSubview:_tipLabel];
@@ -308,7 +358,7 @@
     // NOTE: UIKeyboardFrameEndUserInfoKey returns a different keyboard size
     // than UIKeyboardFrameBeginUserInfoKey, so it's unsuitable for use here
     // to undo the changes made by keyboardWillShow.
-    
+
     [UIView animateWithDuration:0.3 animations:^{
         CGRect frame = self->_scrollView.frame;
         frame.size.height += self->_keyboardSize.height;
@@ -319,7 +369,7 @@
 
 - (void)updateStatsOverlay {
     NSString* overlayText = [self->_streamMan getStatsOverlayText];
-    
+
     dispatch_async(dispatch_get_main_queue(), ^{
         [self updateOverlayText:overlayText];
     });
@@ -333,12 +383,12 @@
         [_overlayView setNumberOfLines:100];
         [_overlayView.layer setCornerRadius:12];
         [_overlayView.layer setMasksToBounds:YES];
-        
+
         // HACK: If not using stats overlay, center the text
         if (_statsUpdateTimer == nil) {
             [_overlayView setTextAlignment:NSTextAlignmentCenter];
         }
-        
+
         [_overlayView setTextColor:[UIColor lightGrayColor]];
         [_overlayView setBackgroundColor:[UIColor blackColor]];
 #if TARGET_OS_TV
@@ -353,7 +403,7 @@
         [_overlayView setAlpha:(float)opacity / 100.0];
         [self.view addSubview:_overlayView];
     }
-    
+
     if (text != nil) {
         // We set our bounds to the maximum width in order to work around a bug where
         // sizeToFit interacts badly with the UITextView's line breaks, causing the
@@ -375,7 +425,7 @@
 - (void) returnToMainFrame {
     // Reset display mode back to default
     [self updatePreferredDisplayMode:NO];
-    
+
     [_statsUpdateTimer invalidate];
     _statsUpdateTimer = nil;
 
@@ -387,12 +437,41 @@
     [self.navigationController popToRootViewControllerAnimated:YES];
 }
 
+- (void)extScreenDidConnect:(NSNotification *)notification {
+    Log(LOG_I, @"extScreenDidConnect");
+//    dispatch_async(dispatch_get_main_queue(), ^{
+//        [self prepExtScreen:notification.object];
+//    });
+}
+
+- (void)extScreenDidDisconnect:(NSNotification *)notification {
+    Log(LOG_I, @"extScreenDidDisconnect");
+    if (UIScreen.screens.count < 2) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self removeExtScreen];
+        });
+    }
+}
+
+- (void)removeExtScreen {
+    Log(LOG_I, @"removeExtScreen");
+
+    _extWindow.hidden  = YES;
+    _renderView.bounds = _mainScene.screen.bounds;
+    _renderView.frame  = _mainScene.screen.bounds;
+
+    // XXX these are in ExternalSceneDelegate
+//    NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
+//    [nc postNotificationName:@"ScreenDisconnected" object:self];
+//    [self.view insertSubview:_renderView atIndex:0];
+}
+
 // This will fire if the user opens control center or gets a low battery message
 - (void)applicationWillResignActive:(NSNotification *)notification {
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
     }
-    
+
 #if !TARGET_OS_TV
     // Terminate the stream if the app is inactive for 60 seconds
     Log(LOG_I, @"Starting inactivity termination timer");
@@ -408,7 +487,7 @@
     Log(LOG_I, @"Terminating stream after inactivity");
 
     [self returnToMainFrame];
-    
+
     _inactivityTimer = nil;
 }
 
@@ -429,13 +508,13 @@
         [_inactivityTimer invalidate];
         _inactivityTimer = nil;
     }
-    
+
     [self returnToMainFrame];
 }
 
 - (void)edgeSwiped {
     Log(LOG_I, @"User swiped to end stream");
-    
+
     [self returnToMainFrame];
 }
 
@@ -498,11 +577,11 @@
         // the first frame of video.
         self->_stageLabel.hidden = YES;
         self->_tipLabel.hidden = YES;
-        
+
         [self->_streamView showOnScreenControls];
-        
+
         [self->_controllerSupport connectionEstablished];
-        
+
         if (self->_settings.statsOverlay) {
             [self topSwiped];
         }
@@ -511,17 +590,17 @@
 
 - (void)connectionTerminated:(int)errorCode {
     Log(LOG_I, @"Connection terminated: %d", errorCode);
-    
+
     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
-    
+
     dispatch_async(dispatch_get_main_queue(), ^{
         // Allow the display to go to sleep now
         [UIApplication sharedApplication].idleTimerDisabled = NO;
-        
+
         NSString* title;
         NSString* message;
-        
+
         if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
             title = @"Connection Error";
             message = @"Your device's network connection is blocking Moonlight. Streaming may not work while connected to this network.";
@@ -531,7 +610,7 @@
                 case ML_ERROR_GRACEFUL_TERMINATION:
                     [self returnToMainFrame];
                     return;
-                    
+
                 case ML_ERROR_NO_VIDEO_TRAFFIC:
                     title = @"Connection Error";
                     message = @"No video received from host.";
@@ -541,23 +620,23 @@
                         message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
                     }
                     break;
-                    
+
                 case ML_ERROR_NO_VIDEO_FRAME:
                     title = @"Connection Error";
                     message = @"Your network connection isn't performing well. Reduce your video bitrate setting or try a faster connection.";
                     break;
-                    
+
                 case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
                 case ML_ERROR_PROTECTED_CONTENT:
                     title = @"Connection Error";
                     message = @"Something went wrong on your host PC when starting the stream.\n\nMake sure you don't have any DRM-protected content open on your host PC. You can also try restarting your host PC.\n\nIf the issue persists, try reinstalling your GPU drivers and GeForce Experience.";
                     break;
-                    
+
                 case ML_ERROR_FRAME_CONVERSION:
                     title = @"Connection Error";
                     message = @"The host PC reported a fatal video encoding error.\n\nTry disabling HDR mode, changing the streaming resolution, or changing your host PC's display resolution.";
                     break;
-                    
+
                 default:
                 {
                     NSString* errorString;
@@ -569,14 +648,14 @@
                         // Smaller values will just be printed as decimal (probably errno.h values)
                         errorString = [NSString stringWithFormat:@"%d", errorCode];
                     }
-                    
+
                     title = @"Connection Terminated";
                     message = [NSString stringWithFormat: @"The connection was terminated\n\nError code: %@", errorString];
                     break;
                 }
             }
         }
-        
+
         UIAlertController* conTermAlert = [UIAlertController alertControllerWithTitle:title
                                                                               message:message
                                                                        preferredStyle:UIAlertControllerStyleAlert];
@@ -606,13 +685,13 @@
 
 - (void) stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags {
     Log(LOG_I, @"Stage %s failed: %d", stageName, errorCode);
-    
+
     unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portTestFlags);
 
     dispatch_async(dispatch_get_main_queue(), ^{
         // Allow the display to go to sleep now
         [UIApplication sharedApplication].idleTimerDisabled = NO;
-        
+
         NSString* message = [NSString stringWithFormat:@"%s failed with error %d", stageName, errorCode];
         if (portTestFlags != 0) {
             char failingPorts[256];
@@ -622,7 +701,7 @@
         if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
             message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
         }
-        
+
         UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Failed"
                                                                        message:message
                                                                 preferredStyle:UIAlertControllerStyleAlert];
@@ -632,17 +711,17 @@
         }]];
         [self presentViewController:alert animated:YES completion:nil];
     });
-    
+
     [_streamMan stopStream];
 }
 
 - (void) launchFailed:(NSString*)message {
     Log(LOG_I, @"Launch failed: %@", message);
-    
+
     dispatch_async(dispatch_get_main_queue(), ^{
         // Allow the display to go to sleep now
         [UIApplication sharedApplication].idleTimerDisabled = NO;
-        
+
         UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Error"
                                                                        message:message
                                                                 preferredStyle:UIAlertControllerStyleAlert];
@@ -656,25 +735,25 @@
 
 - (void)rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor {
     Log(LOG_I, @"Rumble on gamepad %d: %04x %04x", controllerNumber, lowFreqMotor, highFreqMotor);
-    
+
     [_controllerSupport rumble:controllerNumber lowFreqMotor:lowFreqMotor highFreqMotor:highFreqMotor];
 }
 
 - (void) rumbleTriggers:(uint16_t)controllerNumber leftTrigger:(uint16_t)leftTrigger rightTrigger:(uint16_t)rightTrigger {
     Log(LOG_I, @"Trigger rumble on gamepad %d: %04x %04x", controllerNumber, leftTrigger, rightTrigger);
-    
+
     [_controllerSupport rumbleTriggers:controllerNumber leftTrigger:leftTrigger rightTrigger:rightTrigger];
 }
 
 - (void) setMotionEventState:(uint16_t)controllerNumber motionType:(uint8_t)motionType reportRateHz:(uint16_t)reportRateHz {
     Log(LOG_I, @"Set motion state on gamepad %d: %02x %u Hz", controllerNumber, motionType, reportRateHz);
-    
+
     [_controllerSupport setMotionEventState:controllerNumber motionType:motionType reportRateHz:reportRateHz];
 }
 
 - (void) setControllerLed:(uint16_t)controllerNumber r:(uint8_t)r g:(uint8_t)g b:(uint8_t)b {
     Log(LOG_I, @"Set controller LED on gamepad %d: l%02x%02x%02x", controllerNumber, r, g, b);
-    
+
     [_controllerSupport setControllerLed:controllerNumber r:r g:g b:b];
 }
 
@@ -685,13 +764,13 @@
     if (_statsUpdateTimer != nil) {
         return;
     }
-    
+
     dispatch_async(dispatch_get_main_queue(), ^{
         switch (status) {
             case CONN_STATUS_OKAY:
                 [self updateOverlayText:nil];
                 break;
-                
+
             case CONN_STATUS_POOR:
                 if (self->_streamConfig.bitRate > 5000) {
                     [self updateOverlayText:@"Slow connection to PC\nReduce your bitrate"];
@@ -731,7 +810,7 @@
         // This logic comes from Kodi and MrMC
         if (streamActive) {
             int dynamicRange;
-            
+
             if (LiGetCurrentHostDisplayHdrMode()) {
                 dynamicRange = 2; // HDR10
             }
@@ -789,7 +868,7 @@
 
 - (void) streamExitRequested {
     Log(LOG_I, @"Gamepad combo requested stream exit");
-    
+
     [self returnToMainFrame];
 }
 
@@ -835,7 +914,7 @@
         // stream).
         return YES;
     }
-    
+
     return NO;
 }
 

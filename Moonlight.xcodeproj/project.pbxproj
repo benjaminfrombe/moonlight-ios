@@ -96,6 +96,12 @@
 		A1D406AE2E0A77AC00DC0A77 /* FrameQueue.m in Sources */ = {isa = PBXBuildFile; fileRef = A1D406AD2E0A77AC00DC0A77 /* FrameQueue.m */; };
 		A1D406AF2E0A77AC00DC0A77 /* FrameQueue.m in Sources */ = {isa = PBXBuildFile; fileRef = A1D406AD2E0A77AC00DC0A77 /* FrameQueue.m */; };
 		A1D406B02E0A77AC00DC0A77 /* FrameQueue.m in Sources */ = {isa = PBXBuildFile; fileRef = A1D406AD2E0A77AC00DC0A77 /* FrameQueue.m */; };
+		A1DEE1602D3AC9CD009145F4 /* SceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A1DEE15F2D3AC9CD009145F4 /* SceneDelegate.m */; };
+		A1DEE1612D3AC9CD009145F4 /* SceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A1DEE15F2D3AC9CD009145F4 /* SceneDelegate.m */; };
+		A1DEE1652D3ADB13009145F4 /* ExternalSceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A1DEE1642D3ADB10009145F4 /* ExternalSceneDelegate.m */; };
+		A1DEE1662D3ADB13009145F4 /* ExternalSceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = A1DEE1642D3ADB10009145F4 /* ExternalSceneDelegate.m */; };
+		A1DEE1692D3D9098009145F4 /* ExternalStreamFrameViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A1DEE1682D3D9097009145F4 /* ExternalStreamFrameViewController.m */; };
+		A1DEE16A2D3D9098009145F4 /* ExternalStreamFrameViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A1DEE1682D3D9097009145F4 /* ExternalStreamFrameViewController.m */; };
 		DC1F5A07206436B20037755F /* ConnectionHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = DC1F5A06206436B20037755F /* ConnectionHelper.m */; };
 		F74BEF9C2C1A705600224667 /* OpenSSL in Frameworks */ = {isa = PBXBuildFile; productRef = F74BEF9B2C1A705600224667 /* OpenSSL */; };
 		F74BEFA42C1A80E400224667 /* OpenSSL in Frameworks */ = {isa = PBXBuildFile; productRef = F74BEFA32C1A80E400224667 /* OpenSSL */; };
@@ -337,6 +343,12 @@
 		A1EBD2F62DD94CE900F3BF4B /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		A1EBD2F92DD94CFC00F3BF4B /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = Platforms/AppleTVOS.platform/Developer/SDKs/AppleTVOS18.5.sdk/System/Library/Frameworks/MetalKit.framework; sourceTree = DEVELOPER_DIR; };
 		A1EBD2FA2DD94CFC00F3BF4B /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = Platforms/AppleTVOS.platform/Developer/SDKs/AppleTVOS18.5.sdk/System/Library/Frameworks/Metal.framework; sourceTree = DEVELOPER_DIR; };
+		A1DEE15F2D3AC9CD009145F4 /* SceneDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SceneDelegate.m; sourceTree = "<group>"; };
+		A1DEE1622D3ACA45009145F4 /* SceneDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SceneDelegate.h; sourceTree = "<group>"; };
+		A1DEE1632D3ADB07009145F4 /* ExternalSceneDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ExternalSceneDelegate.h; sourceTree = "<group>"; };
+		A1DEE1642D3ADB10009145F4 /* ExternalSceneDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ExternalSceneDelegate.m; sourceTree = "<group>"; };
+		A1DEE1672D3D9086009145F4 /* ExternalStreamFrameViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ExternalStreamFrameViewController.h; sourceTree = "<group>"; };
+		A1DEE1682D3D9097009145F4 /* ExternalStreamFrameViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ExternalStreamFrameViewController.m; sourceTree = "<group>"; };
 		D4746EEA1CBC740C006FB401 /* Moonlight-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "Moonlight-Bridging-Header.h"; path = "Input/Moonlight-Bridging-Header.h"; sourceTree = "<group>"; };
 		DC1F5A05206436B10037755F /* ConnectionHelper.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ConnectionHelper.h; sourceTree = "<group>"; };
 		DC1F5A06206436B20037755F /* ConnectionHelper.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ConnectionHelper.m; sourceTree = "<group>"; };
@@ -698,6 +710,10 @@
 				FB1D59961BBCCB6400F482CA /* ComputerScrollView.m */,
 				FB1D59981BBCCD7E00F482CA /* AppCollectionView.h */,
 				FB1D59991BBCCD7E00F482CA /* AppCollectionView.m */,
+				A1DEE1622D3ACA45009145F4 /* SceneDelegate.h */,
+				A1DEE15F2D3AC9CD009145F4 /* SceneDelegate.m */,
+				A1DEE1632D3ADB07009145F4 /* ExternalSceneDelegate.h */,
+				A1DEE1642D3ADB10009145F4 /* ExternalSceneDelegate.m */,
 			);
 			name = Moonlight;
 			path = Limelight;
@@ -809,6 +825,8 @@
 		FB89462319F646E200339C8A /* ViewControllers */ = {
 			isa = PBXGroup;
 			children = (
+				A1DEE1672D3D9086009145F4 /* ExternalStreamFrameViewController.h */,
+				A1DEE1682D3D9097009145F4 /* ExternalStreamFrameViewController.m */,
 				FBD3495119FF36FB002D2A60 /* SWRevealViewController.h */,
 				FBD3495219FF36FB002D2A60 /* SWRevealViewController.m */,
 				FB89462419F646E200339C8A /* MainFrameViewController.h */,
@@ -1127,6 +1145,7 @@
 				A1A777E62DDBEC5500E071D8 /* imgui_draw.cpp in Sources */,
 				A1A777E72DDBEC5500E071D8 /* imgui_tables.cpp in Sources */,
 				A1D0DEAD2E06018400086726 /* Frame.m in Sources */,
+				A1DEE1612D3AC9CD009145F4 /* SceneDelegate.m in Sources */,
 				FB1A681B213284FB00507771 /* ComputerScrollView.m in Sources */,
 				FB1A681C213284FB00507771 /* AppCollectionView.m in Sources */,
 				A1C760BF2E10FAB600110E0E /* MetalVideoRenderer.m in Sources */,
@@ -1136,6 +1155,7 @@
 				A12476D22E14959E008D54F5 /* MetalViewController.m in Sources */,
 				FB1A67E32132498A00507771 /* Limelight.xcdatamodeld in Sources */,
 				FB1A67DE2132460A00507771 /* Utils.m in Sources */,
+				A1DEE1662D3ADB13009145F4 /* ExternalSceneDelegate.m in Sources */,
 				FB1A67E02132460A00507771 /* Logger.m in Sources */,
 				FB1A67D52132460400507771 /* ControllerSupport.m in Sources */,
 				FB1A67D82132460400507771 /* StreamView.m in Sources */,
@@ -1148,6 +1168,7 @@
 				FB1A67D1213245F800507771 /* TemporaryHost.m in Sources */,
 				FB1A67D3213245F800507771 /* TemporarySettings.m in Sources */,
 				4A37FDA52DCAD28F00441192 /* PaddedLabel.m in Sources */,
+				A1DEE16A2D3D9098009145F4 /* ExternalStreamFrameViewController.m in Sources */,
 				FB1A67C3213245EA00507771 /* AppAssetManager.m in Sources */,
 				A19562AC2DE6EDDC005FD7D8 /* imgui_impl_metal.mm in Sources */,
 				A1D406B02E0A77AC00DC0A77 /* FrameQueue.m in Sources */,
@@ -1202,6 +1223,7 @@
 				FB290D0419B2C406004C83CF /* AppDelegate.m in Sources */,
 				A156D04A2E2C72DD002E7CA1 /* Shaders-Linear.metal in Sources */,
 				FB9AFD401A7E127D00872C98 /* AppListResponse.m in Sources */,
+				A1DEE1692D3D9098009145F4 /* ExternalStreamFrameViewController.m in Sources */,
 				FB89463419F646E200339C8A /* Utils.m in Sources */,
 				FBDE86E619F82297001C18A8 /* UIAppView.m in Sources */,
 				FB89462F19F646E200339C8A /* Connection.m in Sources */,
@@ -1236,6 +1258,7 @@
 				FB4678FA1A55FFAD00377732 /* DiscoveryManager.m in Sources */,
 				98D5856D1C0EA79600F6CC00 /* TemporaryHost.m in Sources */,
 				FB89463519F646E200339C8A /* MainFrameViewController.m in Sources */,
+				A1DEE1602D3AC9CD009145F4 /* SceneDelegate.m in Sources */,
 				FBD1C8E21A8AD71400C6703C /* Logger.m in Sources */,
 				FB1D599A1BBCCD7E00F482CA /* AppCollectionView.m in Sources */,
 				FB89463619F646E200339C8A /* StreamFrameViewController.m in Sources */,
@@ -1246,6 +1269,7 @@
 				DC1F5A07206436B20037755F /* ConnectionHelper.m in Sources */,
 				FB89462E19F646E200339C8A /* PairManager.m in Sources */,
 				FB9AFD371A7E02DB00872C98 /* HttpRequest.m in Sources */,
+				A1DEE1652D3ADB13009145F4 /* ExternalSceneDelegate.m in Sources */,
 				FB4678ED1A50C40900377732 /* OnScreenControls.m in Sources */,
 				FB290D0019B2C406004C83CF /* main.m in Sources */,
 				9896219723D15C7000211983 /* X1Kit.swift in Sources */,
