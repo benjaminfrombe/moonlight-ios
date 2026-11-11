@@ -31,7 +31,7 @@
 - (void)viewDidAppear:(BOOL)animated
 {
 #if TARGET_OS_TV
-    LC_ASSERT(@"AppleTV should never have an external display");
+    NSAssert(1 == 1, @"AppleTV should never have an external display");
 #endif
 
     [super viewDidAppear:animated];

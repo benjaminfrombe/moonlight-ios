@@ -77,8 +77,6 @@
 					<string>Main</string>
 					<key>UISceneDelegateClassName</key>
 					<string>SceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>iPad</string>
 				</dict>
 			</array>
 			<key>UIWindowSceneSessionRoleExternalDisplayNonInteractive</key>
@@ -90,8 +88,6 @@
 					<string>External</string>
 					<key>UISceneDelegateClassName</key>
 					<string>ExternalSceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>iPad</string>
 				</dict>
 			</array>
 		</dict>

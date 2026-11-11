@@ -178,6 +178,11 @@
     [self.view addGestureRecognizer:_playPauseTapGestureRecognizer];
     [self.view addGestureRecognizer:_remoteDoubleSelectRecognizer];
 
+    // we need to tell the other remote handler in RelativeTouchHandler to wait for our double-select
+    RelativeTouchHandler *touchHandler = (RelativeTouchHandler *)[_streamView touchHandler];
+    UIGestureRecognizer *remotePressRecognizer = [touchHandler remotePressRecognizer];
+    [remotePressRecognizer requireGestureRecognizerToFail:_remoteDoubleSelectRecognizer];
+
 #else
     _exitSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(edgeSwiped)];
     _exitSwipeRecognizer.edges = UIRectEdgeLeft;
@@ -197,17 +202,6 @@
     _topSwipeUpRecognizer.numberOfTouchesRequired = 2;
     _topSwipeUpRecognizer.enabled = FALSE;
     // This is added to the _overlayView when displayed
-#endif
-
-    _streamView = [[StreamView alloc] initWithFrame:self.view.frame];
-    [_streamView setupStreamView:_controllerSupport
-             interactionDelegate:self
-                          config:self.streamConfig];
-#if TARGET_OS_TV
-    // we need to tell the other remote handler in RelativeTouchHandler to wait for our double-select
-    RelativeTouchHandler *touchHandler = (RelativeTouchHandler *)[_streamView touchHandler];
-    UIGestureRecognizer *remotePressRecognizer = [touchHandler remotePressRecognizer];
-    [remotePressRecognizer requireGestureRecognizerToFail:_remoteDoubleSelectRecognizer];
 #endif
 
     _tipLabel = [[UILabel alloc] init];
@@ -799,7 +793,7 @@
 - (void) updatePreferredDisplayMode:(BOOL)streamActive {
 #if TARGET_OS_TV
     if (@available(tvOS 11.2, *)) {
-        UIWindow* window = [[[UIApplication sharedApplication] delegate] window];
+        UIWindow* window = self.view.window;
         AVDisplayManager* displayManager = [window avDisplayManager];
 
         [[NSNotificationCenter defaultCenter] addObserver: self

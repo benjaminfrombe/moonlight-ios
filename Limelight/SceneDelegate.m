@@ -7,7 +7,7 @@
 //
 
 #import "SceneDelegate.h"
-#import "MainFrameViewController.h"
+#import "AppDelegate.h"
 
 @implementation SceneDelegate
 
@@ -19,10 +19,25 @@
     }
 
     if (session.role == UIWindowSceneSessionRoleApplication) {
-        self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
-        MainFrameViewController *viewController = [[MainFrameViewController alloc] init];
-        self.window.rootViewController = viewController;
+        // If the scene configuration specifies UISceneStoryboardFile (tvOS), UIKit has already
+        // created the window and root view controller. Otherwise load the storyboard ourselves,
+        // since the iPhone and iPad UIs live in separate storyboards. The root view controller
+        // must come from the storyboard: MainFrameViewController is a UICollectionViewController
+        // whose layout (and the surrounding SWRevealViewController hierarchy) is defined there.
+        if (self.window == nil) {
+            NSString *storyboardName = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"iPad" : @"iPhone";
+            UIStoryboard *storyboard = [UIStoryboard storyboardWithName:storyboardName bundle:nil];
+            self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+            self.window.rootViewController = [storyboard instantiateInitialViewController];
+        }
         [self.window makeKeyAndVisible];
+
+#if !TARGET_OS_TV
+        // With scenes, a launch shortcut is delivered here instead of in the app's launchOptions
+        if (connectionOptions.shortcutItem != nil) {
+            [self handleShortcutItem:connectionOptions.shortcutItem completionHandler:nil];
+        }
+#endif
     }
     else {
         Log(LOG_E, @"scene willConnectToSession for invalid role %@", session.role.description);
@@ -52,5 +67,20 @@
 {
     return scene.userActivity;
 }
+
+#if !TARGET_OS_TV
+- (void)windowScene:(UIWindowScene *)windowScene performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem completionHandler:(void (^)(BOOL))completionHandler
+{
+    [self handleShortcutItem:shortcutItem completionHandler:completionHandler];
+}
+
+// Stash the shortcut on the AppDelegate, where MainFrameViewController's handlePendingShortcutAction picks it up
+- (void)handleShortcutItem:(UIApplicationShortcutItem *)shortcutItem completionHandler:(void (^)(BOOL))completionHandler
+{
+    AppDelegate *appDelegate = (AppDelegate *)UIApplication.sharedApplication.delegate;
+    appDelegate.pcUuidToLoad = (NSString *)[shortcutItem.userInfo objectForKey:@"UUID"];
+    appDelegate.shortcutCompletionHandler = completionHandler;
+}
+#endif
 
 @end
