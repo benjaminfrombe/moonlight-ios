@@ -5,6 +5,20 @@
 
 @implementation Frame {
     CFDictionaryRef _formatDescExt;
+    dispatch_block_t _releaseHandler;
+}
+
+- (instancetype)initWithPlanes:(NSArray<id<MTLTexture>> *)planes
+                releaseHandler:(dispatch_block_t)releaseHandler
+                   frameNumber:(int)frameNumber
+                     frameType:(int)frameType
+                           pts:(CMTime)pts {
+    self = [self initWithPixelBufffer:nil frameNumber:frameNumber frameType:frameType pts:pts];
+    if (self) {
+        _planes = planes;
+        _releaseHandler = [releaseHandler copy];
+    }
+    return self;
 }
 
 - (instancetype)initWithPixelBufffer:(CVPixelBufferRef)pixelBuffer
@@ -65,6 +79,10 @@
         CVPixelBufferRelease(_pixelBuffer);
         _pixelBuffer = nil;
     }
+    if (_releaseHandler) {
+        _releaseHandler();
+        _releaseHandler = nil;
+    }
 
     // sampleBuffer comes from CMSampleBufferCreateReadyWithImageBuffer
     // so we don't need to CFRetain in init, but do need to release it
@@ -118,12 +136,18 @@
     if (_pixelBuffer) {
         return CVPixelBufferGetWidth(_pixelBuffer);
     }
+    if (_planes.count > 0) {
+        return _planes[0].width;
+    }
     return -1;
 }
 
 - (size_t)height {
     if (_pixelBuffer) {
         return CVPixelBufferGetHeight(_pixelBuffer);
+    }
+    if (_planes.count > 0) {
+        return _planes[0].height;
     }
     return -1;
 }

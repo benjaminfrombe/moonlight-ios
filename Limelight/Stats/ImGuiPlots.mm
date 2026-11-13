@@ -32,50 +32,50 @@
         _plots = (PlotDef *)calloc(PlotCount, sizeof(PlotDef));
 
         _plots[PLOT_FRAMETIME] = {
+            .buffer = [[FloatBuffer alloc] initWithCapacity:512],
             .title  = "Frametime",
             .side   = PLOT_LEFT,
             .unit   = "ms",
             .scaleMin = (1000.0 / 120) - 1,
-            .scaleMax = 60.0f, // (1000.0 / streamFps) * 3,
-            .buffer = [[FloatBuffer alloc] initWithCapacity:512]
+            .scaleMax = 60.0f, // (1000.0 / streamFps) * 3
         };
 
         _plots[PLOT_HOST_FRAMETIME] = {
+            .buffer = [[FloatBuffer alloc] initWithCapacity:512],
             .title  = "Host Frametime",
             .side   = PLOT_LEFT,
             .unit   = "ms",
             .scaleMin = (1000.0 / 120) - 1,
-            .scaleMax = 60.0f, // (1000.0 / streamFps) * 3,
-            .buffer = [[FloatBuffer alloc] initWithCapacity:512]
+            .scaleMax = 60.0f, // (1000.0 / streamFps) * 3
         };
 
         _plots[PLOT_QUEUED_FRAMES] = {
+            .buffer      = [[FloatBuffer alloc] initWithCapacity:512],
             .title       = "Frame queue",
             .side        = PLOT_RIGHT,
             .labelType   = PLOT_LABEL_MIN_MAX_AVG_INT,
             .unit        = "",
             .scaleMin    = -0.5,
-            .scaleMax    = 15,
-            .buffer      = [[FloatBuffer alloc] initWithCapacity:512]
+            .scaleMax    = 15
         };
 
         _plots[PLOT_DROPPED] = {
+            .buffer    = [[FloatBuffer alloc] initWithCapacity:512],
             .title     = "Frames dropped",
             .side      = PLOT_RIGHT,
             .labelType = PLOT_LABEL_TOTAL_INT,
             .unit      = "",
-            .scaleTarget = 2,
-            .buffer    = [[FloatBuffer alloc] initWithCapacity:512]
+            .scaleTarget = 2
         };
 
         // not graphed, but used for stats
 
         _plots[PLOT_DECODE] = {
+            .buffer    = [[FloatBuffer alloc] initWithCapacity:512],
             .title     = "Decode time",
             
             .labelType = PLOT_LABEL_MIN_MAX_AVG,
-            .unit      = "ms",
-            .buffer    = [[FloatBuffer alloc] initWithCapacity:512]
+            .unit      = "ms"
         };
     }
 

@@ -21,7 +21,7 @@
 
 - (id)initWithView:(UIView*)view callbacks:(id<ConnectionCallbacks>)callbacks streamAspectRatio:(float)aspectRatio;
 
-- (void)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate;
+- (BOOL)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate;
 - (void)cleanup;
 - (void)setHdrMode:(BOOL)enabled;
 - (void)safeCopyMetricsTo:(PlotMetrics *)dst from:(PlotMetrics *)src;
@@ -32,6 +32,8 @@
                bufferType:(int)bufferType
                decodeUnit:(PDECODE_UNIT)du
           decodeStartTime:(CFTimeInterval)decodeStartTime;
+
+- (int)submitPyroWaveDecodeUnit:(PDECODE_UNIT)du decodeStartTime:(CFTimeInterval)decodeStartTime;
 
 - (OSStatus)decodeFrameWithSampleBuffer:(CMSampleBufferRef)sampleBuffer
                             frameNumber:(int)frameNumber

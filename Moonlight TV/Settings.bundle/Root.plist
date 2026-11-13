@@ -245,12 +245,14 @@ To ensure correct 60FPS output, it is very important to enable Match Content Rat
 				<string>0</string>
 				<string>1</string>
 				<string>2</string>
+				<string>4</string>
 			</array>
 			<key>Titles</key>
 			<array>
 				<string>Auto</string>
 				<string>H.264</string>
 				<string>HEVC</string>
+				<string>PyroWave</string>
 			</array>
 		</dict>
 		<dict>

@@ -9,6 +9,7 @@
 #import "SettingsViewController.h"
 #import "TemporarySettings.h"
 #import "DataManager.h"
+#import "PyroWaveDecoder.h"
 
 #import <VideoToolbox/VideoToolbox.h>
 #import <AVFoundation/AVFoundation.h>
@@ -20,6 +21,8 @@
     NSInteger _lastSelectedResolutionIndex;
     NSInteger _frameQueueSize;
     NSInteger _graphOpacity;
+    // Segment of the codec selector for PyroWave, or -1 if this device can't decode it
+    NSInteger _pyroWaveSegmentIndex;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -217,7 +220,20 @@ BOOL isCustomResolution(CGSize res) {
         // they support HEVC decoding (A9 or later).
         [self.resolutionSelector setEnabled:NO forSegmentAtIndex:3];
     }
+    // PyroWave goes just before Auto, which is always the last segment
+    _pyroWaveSegmentIndex = -1;
+    if ([PyroWaveDecoder isSupported]) {
+        _pyroWaveSegmentIndex = self.codecSelector.numberOfSegments - 1;
+        [self.codecSelector insertSegmentWithTitle:@"PyroWave" atIndex:_pyroWaveSegmentIndex animated:NO];
+    }
     switch (currentSettings.preferredCodec) {
+        case CODEC_PREF_PYROWAVE:
+            if (_pyroWaveSegmentIndex >= 0) {
+                [self.codecSelector setSelectedSegmentIndex:_pyroWaveSegmentIndex];
+                break;
+            }
+            // Fall-through
+
         case CODEC_PREF_AUTO:
             [self.codecSelector setSelectedSegmentIndex:self.codecSelector.numberOfSegments - 1];
             break;
@@ -372,7 +388,7 @@ BOOL isCustomResolution(CGSize res) {
     }
 
     defaultBitrate = round(resolutionFactor * frameRateFactor) * 1000;
-    _bitrate = MIN(defaultBitrate, 150000);
+    _bitrate = MIN(defaultBitrate, 1000000);
     [self.bitrateSlider setValue:[self getSliderValueForBitrate:_bitrate] animated:YES];
 
     [self updateBitrateText];
@@ -545,6 +561,9 @@ BOOL isCustomResolution(CGSize res) {
     // Auto is always the last segment
     if (self.codecSelector.selectedSegmentIndex == self.codecSelector.numberOfSegments - 1) {
         return CODEC_PREF_AUTO;
+    }
+    else if (self.codecSelector.selectedSegmentIndex == _pyroWaveSegmentIndex) {
+        return CODEC_PREF_PYROWAVE;
     }
     else {
         switch (self.codecSelector.selectedSegmentIndex) {

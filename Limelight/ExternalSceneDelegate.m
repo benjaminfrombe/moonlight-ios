@@ -1,3 +1,5 @@
+#if !TARGET_OS_TV
+
 #import "ExternalSceneDelegate.h"
 #import "ExternalStreamFrameViewController.h"
 
@@ -80,3 +82,5 @@
 }
 
 @end
+
+#endif

@@ -88,7 +88,8 @@ CFStringRef __currentColorSpace;
     id<ConnectionCallbacks> _callbacks;
     id<MTLCommandQueue> _commandQueue;
     id<MTLLibrary> _shaderLibrary;
-    id<MTLRenderPipelineState> _videoPipelineState[MAX_VIDEO_PLANES];
+    // Indexed by plane count
+    id<MTLRenderPipelineState> _videoPipelineState[MAX_VIDEO_PLANES + 1];
     MTLRenderPassDescriptor *_renderPassDescriptor;
     CVMetalTextureCacheRef _textureCache;
     CVMetalTextureRef _cvMetalTextures[MAX_VIDEO_PLANES];
@@ -439,7 +440,9 @@ CFStringRef __currentColorSpace;
 
         FQLog(LOG_I, @"[%d / %.3f ms] Metal frame rendering", frame.frameNumber, frame.pts);
 
-        size_t planes = CVPixelBufferGetPlaneCount(frame.pixelBuffer);
+        // Frames decoded on the GPU (PyroWave) carry their plane textures directly
+        NSArray<id<MTLTexture>> *metalPlanes = frame.planes;
+        size_t planes = metalPlanes ? metalPlanes.count : CVPixelBufferGetPlaneCount(frame.pixelBuffer);
         assert(planes <= MAX_VIDEO_PLANES);
 
         if (layerDidChange && frame.frameNumber > 1) {
@@ -481,7 +484,7 @@ CFStringRef __currentColorSpace;
             }
         }
 
-        for (size_t i = 0; i < planes; i++) {
+        for (size_t i = 0; i < planes && !metalPlanes; i++) {
             MTLPixelFormat fmt;
 
             switch (CVPixelBufferGetPixelFormatType(frame.pixelBuffer)) {
@@ -531,7 +534,7 @@ CFStringRef __currentColorSpace;
 
         [renderEncoder setRenderPipelineState:_videoPipelineState[planes]];
         for (size_t i = 0; i < planes; i++) {
-            [renderEncoder setFragmentTexture:CVMetalTextureGetTexture(_cvMetalTextures[i]) atIndex:i];
+            [renderEncoder setFragmentTexture:metalPlanes ? metalPlanes[i] : CVMetalTextureGetTexture(_cvMetalTextures[i]) atIndex:i];
         }
 
         [renderEncoder setVertexBuffer:_VideoVertexBuffer offset:0 atIndex:0];

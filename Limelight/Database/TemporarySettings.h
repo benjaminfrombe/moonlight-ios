@@ -29,6 +29,7 @@
     CODEC_PREF_H264,
     CODEC_PREF_HEVC,
     CODEC_PREF_AV1,
+    CODEC_PREF_PYROWAVE,
 } preferredCodec;
 @property (nonatomic, retain) NSNumber * frameQueueSize;
 @property (nonatomic) BOOL multiController;

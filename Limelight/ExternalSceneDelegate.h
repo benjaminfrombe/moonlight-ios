@@ -1,3 +1,5 @@
+#if !TARGET_OS_TV
+
 #import <UIKit/UIKit.h>
 
 @interface ExternalSceneDelegate : UIResponder <UIWindowSceneDelegate>
@@ -12,3 +14,5 @@
 - (void)step:(CADisplayLink *)sender;
 
 @end
+
+#endif

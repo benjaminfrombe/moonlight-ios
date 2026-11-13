@@ -49,7 +49,9 @@ static BandwidthTracker *bwTracker;
 
 int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags)
 {
-    [renderer setupWithVideoFormat:videoFormat width:width height:height frameRate:redrawRate];
+    if (![renderer setupWithVideoFormat:videoFormat width:width height:height frameRate:redrawRate]) {
+        return -1;
+    }
     lastFrameNumber = 0;
     activeVideoFormat = videoFormat;
     Log(LOG_I, @"Active video format: 0x%x", activeVideoFormat);
@@ -135,6 +137,24 @@ void DrCleanup(void)
             else {
                 return @"AV1 10-bit SDR (4:4:4)";
             }
+        case VIDEO_FORMAT_PYROWAVE:
+            return @"PyroWave";
+        case VIDEO_FORMAT_PYROWAVE_444:
+            return @"PyroWave (4:4:4)";
+        case VIDEO_FORMAT_PYROWAVE10_420:
+            if (LiGetCurrentHostDisplayHdrMode()) {
+                return @"PyroWave 10-bit HDR";
+            }
+            else {
+                return @"PyroWave 10-bit SDR";
+            }
+        case VIDEO_FORMAT_PYROWAVE10_444:
+            if (LiGetCurrentHostDisplayHdrMode()) {
+                return @"PyroWave 10-bit HDR (4:4:4)";
+            }
+            else {
+                return @"PyroWave 10-bit SDR (4:4:4)";
+            }
         default:
             return @"UNKNOWN";
     }
@@ -145,12 +165,6 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
     int offset = 0;
     int ret;
     CFTimeInterval decodeStartTime = CACurrentMediaTime();
-
-    unsigned char* data = (unsigned char*) malloc(decodeUnit->fullLength);
-    if (data == NULL) {
-        // A frame was lost due to OOM condition
-        return DR_NEED_IDR;
-    }
 
     CFTimeInterval now = CACurrentMediaTime();
     if (!lastFrameNumber) {
@@ -198,6 +212,18 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
     currentVideoStats.totalFrames++;
 
     [bwTracker addBytes:decodeUnit->fullLength];
+
+    // PyroWave frames keep their packet boundaries, which the decoder needs to
+    // recover from lost packets
+    if (activeVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
+        return [renderer submitPyroWaveDecodeUnit:decodeUnit decodeStartTime:decodeStartTime];
+    }
+
+    unsigned char* data = (unsigned char*) malloc(decodeUnit->fullLength);
+    if (data == NULL) {
+        // A frame was lost due to OOM condition
+        return DR_NEED_IDR;
+    }
 
     PLENTRY entry = decodeUnit->bufferList;
     while (entry != NULL) {
@@ -465,6 +491,12 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
+
+#if TARGET_OS_TV
+    _streamConfig.colorRange = COLOR_RANGE_LIMITED;
+#else
+    _streamConfig.colorRange = COLOR_RANGE_FULL;
+#endif
 
     // Since we require iOS 12 or above, we're guaranteed to be running
     // on a 64-bit device with ARMv8 crypto instructions, so we don't

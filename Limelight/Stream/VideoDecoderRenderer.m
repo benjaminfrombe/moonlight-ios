@@ -18,6 +18,7 @@
 #import "PlatformThreads.h"
 #import "MetalViewController.h"
 #import "ImGuiPlots.h"
+#import "PyroWaveDecoder.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavcodec/cbs.h>
@@ -48,6 +49,11 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     VTDecompressionSessionRef _decompressionSession;
 
     FrameQueue *_frameQueue;
+
+    // PyroWave is decoded with Metal compute shaders instead of VideoToolbox
+    PyroWaveDecoder *_pyroWaveDecoder;
+    CMVideoFormatDescriptionRef _pyroWaveFormatDesc;
+    int _pyroWaveFormatDescKey;
 }
 
 - (id)initWithView:(StreamView*)view callbacks:(id<ConnectionCallbacks>)callbacks streamAspectRatio:(float)aspectRatio
@@ -86,7 +92,7 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     return self;
 }
 
-- (void)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate
+- (BOOL)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate
 {
     self->_videoFormat = videoFormat;
     self->_frameRate = frameRate;
@@ -94,7 +100,18 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     // reset plot data in case we've already used it for a previous renderer
     [[ImGuiPlots sharedInstance] clearData];
 
+    _pyroWaveDecoder = nil;
+    [self clearPyroWaveFormatDesc];
+    if (videoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
+        _pyroWaveDecoder = [[PyroWaveDecoder alloc] initWithVideoFormat:videoFormat width:videoWidth height:videoHeight];
+        if (!_pyroWaveDecoder) {
+            Log(LOG_E, @"Failed to create PyroWave decoder");
+            return NO;
+        }
+    }
+
     // RENDER_METAL begins in StreamFrameViewController
+    return YES;
 }
 
 - (void)setupDecompressionSessionWithAttributes:(NSDictionary *)destinationPixelBufferAttributes {
@@ -148,6 +165,9 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         CFRelease(_decompressionSession);
         _decompressionSession = nil;
     }
+
+    _pyroWaveDecoder = nil;
+    [self clearPyroWaveFormatDesc];
 }
 
 #define NALU_START_PREFIX_SIZE 3
@@ -645,31 +665,133 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
           dispatch_async(self->_vtq, ^{
               Frame *frame = [[Frame alloc] initWithPixelBufffer:pixelBuffer frameNumber:frameNumber frameType:frameType pts:presentationTimestamp];
               [frame setFormatDesc:self->_formatDesc];
-
-              int framesDropped = [self->_frameQueue enqueue:frame withSlackSize:3];
-
-              static PlotMetrics frameQueueMetrics = {};
-              [[ImGuiPlots sharedInstance] observeFloatReturnMetrics:PLOT_QUEUED_FRAMES value:[self->_frameQueue count] plotMetrics:&frameQueueMetrics];
-              [self safeCopyMetricsTo:&self->_frameQueueMetrics from:&frameQueueMetrics];
-
-              [[ImGuiPlots sharedInstance] observeFloat:PLOT_DROPPED value:framesDropped];
-
-              // It's important we capture host metrics on the incoming thread, as this frame object
-              // may have been dropped by the above enqueue
-              static CFTimeInterval lastHostFrame = 0.0f;
-              if (lastHostFrame != 0) {
-                [[ImGuiPlots sharedInstance] observeFloat:PLOT_HOST_FRAMETIME value:(frame.pts - lastHostFrame) * 1000.0];
-              }
-              lastHostFrame = frame.pts;
-
-              // Decode time is not graphed because it is marked as hidden, but we can use the same mechanism for the value used by stats
-              static PlotMetrics decodeMetrics = {};
-              [[ImGuiPlots sharedInstance] observeFloatReturnMetrics:PLOT_DECODE value:(CACurrentMediaTime() - decodeStartTime) * 1000.0 plotMetrics:&decodeMetrics];
-              [self safeCopyMetricsTo:&self->_decodeMetrics from:&decodeMetrics];
+              [self enqueueFrame:frame decodeTimeMs:(CACurrentMediaTime() - decodeStartTime) * 1000.0];
           });
       });
 
   return status;
+}
+
+// Queues a decoded frame for the renderer and records the decoder metrics.
+// Must be called on _vtq.
+- (void)enqueueFrame:(Frame *)frame decodeTimeMs:(double)decodeTimeMs {
+    int framesDropped = [self->_frameQueue enqueue:frame withSlackSize:3];
+
+    static PlotMetrics frameQueueMetrics = {};
+    [[ImGuiPlots sharedInstance] observeFloatReturnMetrics:PLOT_QUEUED_FRAMES value:[self->_frameQueue count] plotMetrics:&frameQueueMetrics];
+    [self safeCopyMetricsTo:&self->_frameQueueMetrics from:&frameQueueMetrics];
+
+    [[ImGuiPlots sharedInstance] observeFloat:PLOT_DROPPED value:framesDropped];
+
+    // It's important we capture host metrics on the incoming thread, as this frame object
+    // may have been dropped by the above enqueue
+    static CFTimeInterval lastHostFrame = 0.0f;
+    if (lastHostFrame != 0) {
+        [[ImGuiPlots sharedInstance] observeFloat:PLOT_HOST_FRAMETIME value:(frame.pts - lastHostFrame) * 1000.0];
+    }
+    lastHostFrame = frame.pts;
+
+    // Decode time is not graphed because it is marked as hidden, but we can use the same mechanism for the value used by stats
+    static PlotMetrics decodeMetrics = {};
+    [[ImGuiPlots sharedInstance] observeFloatReturnMetrics:PLOT_DECODE value:decodeTimeMs plotMetrics:&decodeMetrics];
+    [self safeCopyMetricsTo:&self->_decodeMetrics from:&decodeMetrics];
+}
+
+#pragma mark VideoRecv thread - PyroWave decoder
+
+- (void)clearPyroWaveFormatDesc {
+    if (_pyroWaveFormatDesc != NULL) {
+        CFRelease(_pyroWaveFormatDesc);
+        _pyroWaveFormatDesc = NULL;
+    }
+    _pyroWaveFormatDescKey = -1;
+}
+
+// PyroWave carries no color description the decoder exposes, so the renderer is
+// told what the host was asked for. The frame's bit depth is negotiated for the
+// session, but HDR can change while streaming.
+- (CMVideoFormatDescriptionRef)pyroWaveFormatDescForDecodeUnit:(PDECODE_UNIT)du {
+    int colorspace = du->hdrActive ? COLORSPACE_REC_2020 : du->colorspace;
+    int key = (colorspace << 1) | (du->hdrActive ? 1 : 0);
+    if (_pyroWaveFormatDesc != NULL && key == _pyroWaveFormatDescKey) {
+        return _pyroWaveFormatDesc;
+    }
+    [self clearPyroWaveFormatDesc];
+
+    NSMutableDictionary *extensions = [[NSMutableDictionary alloc] init];
+    switch (colorspace) {
+        case COLORSPACE_REC_2020:
+            extensions[(__bridge NSString *)kCMFormatDescriptionExtension_ColorPrimaries] = (__bridge NSString *)kCMFormatDescriptionColorPrimaries_ITU_R_2020;
+            extensions[(__bridge NSString *)kCMFormatDescriptionExtension_YCbCrMatrix] = (__bridge NSString *)kCMFormatDescriptionYCbCrMatrix_ITU_R_2020;
+            break;
+        case COLORSPACE_REC_709:
+            extensions[(__bridge NSString *)kCMFormatDescriptionExtension_ColorPrimaries] = (__bridge NSString *)kCMFormatDescriptionColorPrimaries_ITU_R_709_2;
+            extensions[(__bridge NSString *)kCMFormatDescriptionExtension_YCbCrMatrix] = (__bridge NSString *)kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2;
+            break;
+        default:
+            extensions[(__bridge NSString *)kCMFormatDescriptionExtension_ColorPrimaries] = (__bridge NSString *)kCMFormatDescriptionColorPrimaries_SMPTE_C;
+            extensions[(__bridge NSString *)kCMFormatDescriptionExtension_YCbCrMatrix] = (__bridge NSString *)kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4;
+            break;
+    }
+    extensions[(__bridge NSString *)kCMFormatDescriptionExtension_TransferFunction] = du->hdrActive
+        ? (__bridge NSString *)kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ
+        : (__bridge NSString *)kCMFormatDescriptionTransferFunction_ITU_R_709_2;
+
+    // PyroWave is always full range
+    extensions[(__bridge NSString *)kCMFormatDescriptionExtension_FullRangeVideo] = @YES;
+
+    OSStatus status = CMVideoFormatDescriptionCreate(kCFAllocatorDefault, 'pyrw',
+                                                     _pyroWaveDecoder.width, _pyroWaveDecoder.height,
+                                                     (__bridge CFDictionaryRef)extensions,
+                                                     &_pyroWaveFormatDesc);
+    if (status != noErr) {
+        Log(LOG_E, @"Failed to create PyroWave format description: %d", (int)status);
+        _pyroWaveFormatDesc = NULL;
+        return NULL;
+    }
+
+    _pyroWaveFormatDescKey = key;
+    Log(LOG_I, @"PyroWave format description: %@", _pyroWaveFormatDesc);
+    return _pyroWaveFormatDesc;
+}
+
+// Every PyroWave frame is independent, so this never asks for an IDR frame.
+- (int)submitPyroWaveDecodeUnit:(PDECODE_UNIT)du decodeStartTime:(CFTimeInterval)decodeStartTime {
+    if (_pyroWaveDecoder == nil) {
+        return DR_OK;
+    }
+
+    CMVideoFormatDescriptionRef formatDesc = [self pyroWaveFormatDescForDecodeUnit:du];
+    if (formatDesc == NULL) {
+        return DR_OK;
+    }
+
+    // Retained across the asynchronous decode; the blocks below don't do it for us
+    CFRetain(formatDesc);
+
+    int frameNumber = du->frameNumber;
+    int frameType = du->frameType;
+    CMTime pts = CMTimeMake((int64_t)du->rtpTimestamp, 90000);
+
+    BOOL submitted = [_pyroWaveDecoder decodeUnit:du completion:^(NSArray<id<MTLTexture>> *planes, dispatch_block_t recycle, double gpuDecodeMs) {
+        // Report the GPU's own decode time, as measured by pyrowave. Without it,
+        // fall back to the time from submission until the GPU finished.
+        double decodeTimeMs = gpuDecodeMs > 0 ? gpuDecodeMs : (CACurrentMediaTime() - decodeStartTime) * 1000.0;
+
+        // Dispatch onto our higher priority queue
+        dispatch_async(self->_vtq, ^{
+            Frame *frame = [[Frame alloc] initWithPlanes:planes releaseHandler:recycle frameNumber:frameNumber frameType:frameType pts:pts];
+            [frame setFormatDesc:formatDesc];
+            CFRelease(formatDesc);
+            [self enqueueFrame:frame decodeTimeMs:decodeTimeMs];
+        });
+    }];
+    if (!submitted) {
+        CFRelease(formatDesc);
+        [[ImGuiPlots sharedInstance] observeFloat:PLOT_DROPPED value:1];
+    }
+
+    return DR_OK;
 }
 
 - (void)setHdrMode:(BOOL)enabled {

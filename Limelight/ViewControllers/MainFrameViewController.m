@@ -26,6 +26,7 @@
 #import "TemporaryApp.h"
 #import "IdManager.h"
 #import "ConnectionHelper.h"
+#import "PyroWaveDecoder.h"
 
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
@@ -684,6 +685,24 @@ static NSMutableSet* hostList;
 
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
 
+    // PyroWave is only offered when explicitly chosen, because moonlight-common-c
+    // prefers it over everything else on mutual capability. HEVC and H.264 stay
+    // advertised below as the fallback for hosts without PyroWave support.
+    if (streamSettings.preferredCodec == CODEC_PREF_PYROWAVE && [PyroWaveDecoder isSupported]) {
+        BOOL hdr = streamSettings.enableHdr && (AVPlayer.availableHDRModes & AVPlayerHDRModeHDR10) != 0;
+
+        _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE;
+        if (hdr) {
+            _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE10_420;
+        }
+        if (streamSettings.enableYUV444) {
+            _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE_444;
+            if (hdr) {
+                _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE10_444;
+            }
+        }
+    }
+
     switch (streamSettings.preferredCodec) {
     case CODEC_PREF_AV1:
 #if defined(__IPHONE_16_0) || defined(__TVOS_16_0)
@@ -694,6 +713,7 @@ static NSMutableSet* hostList;
         // Fall-through
 
     case CODEC_PREF_AUTO:
+    case CODEC_PREF_PYROWAVE:
     case CODEC_PREF_HEVC:
         if (VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {
             _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_H265;
