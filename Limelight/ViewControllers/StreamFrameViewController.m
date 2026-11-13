@@ -110,11 +110,11 @@
     _externalScene = nil;
     if (@available(iOS 16.0, *)) {
         for (UIWindowScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (scene.session.role == UIWindowSceneSessionRoleApplication) {
+            if ([scene.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) {
                 _mainScene = scene;
             }
             // grab the external display scene when using external display
-            else if (scene.session.role == UIWindowSceneSessionRoleExternalDisplayNonInteractive) {
+            else if ([scene.session.role isEqualToString:UIWindowSceneSessionRoleExternalDisplayNonInteractive]) {
                 _externalScene = scene;
             }
         }

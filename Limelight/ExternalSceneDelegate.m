@@ -8,7 +8,7 @@
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions
 {
     if (@available(iOS 16.0, *)) {
-        if (session.role == UIWindowSceneSessionRoleExternalDisplayNonInteractive) {
+        if ([session.role isEqualToString:UIWindowSceneSessionRoleExternalDisplayNonInteractive]) {
             Log(LOG_I, @"external scene willConnectToSession for screen %@", self.screen);
 
             for (UIScreenMode *mode in [self.screen availableModes]) {

@@ -18,7 +18,8 @@
         NSLog(@"TODO: restore from userActivity %@", userActivity);
     }
 
-    if (session.role == UIWindowSceneSessionRoleApplication) {
+    // Compare by value: on macOS the role string may not be the same object as the constant
+    if ([session.role isEqualToString:UIWindowSceneSessionRoleApplication]) {
         // If the scene configuration specifies UISceneStoryboardFile (tvOS), UIKit has already
         // created the window and root view controller. Otherwise load the storyboard ourselves,
         // since the iPhone and iPad UIs live in separate storyboards. The root view controller

@@ -690,6 +690,7 @@ static NSMutableSet* hostList;
     // advertised below as the fallback for hosts without PyroWave support.
     if (streamSettings.preferredCodec == CODEC_PREF_PYROWAVE && [PyroWaveDecoder isSupported]) {
         BOOL hdr = streamSettings.enableHdr && (AVPlayer.availableHDRModes & AVPlayerHDRModeHDR10) != 0;
+        _streamConfig.bitRate *= 8;
 
         _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_PYROWAVE;
         if (hdr) {
