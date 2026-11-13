@@ -757,41 +757,43 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 
 // Every PyroWave frame is independent, so this never asks for an IDR frame.
 - (int)submitPyroWaveDecodeUnit:(PDECODE_UNIT)du decodeStartTime:(CFTimeInterval)decodeStartTime {
-    if (_pyroWaveDecoder == nil) {
+    // This runs on moonlight-common-c's receive thread, which has no autorelease
+    // pool of its own. Without one, each frame's command buffer and encoders
+    // would live until the stream ends.
+    @autoreleasepool {
+        if (_pyroWaveDecoder == nil) {
+            return DR_OK;
+        }
+
+        // Held as an object so the blocks below retain it, and release it even
+        // if the decode fails and the completion handler is never called
+        id formatDesc = (__bridge id)[self pyroWaveFormatDescForDecodeUnit:du];
+        if (formatDesc == nil) {
+            return DR_OK;
+        }
+
+        int frameNumber = du->frameNumber;
+        int frameType = du->frameType;
+        CMTime pts = CMTimeMake((int64_t)du->rtpTimestamp, 90000);
+
+        BOOL submitted = [_pyroWaveDecoder decodeUnit:du completion:^(NSArray<id<MTLTexture>> *planes, dispatch_block_t recycle, double gpuDecodeMs) {
+            // Report the GPU's own decode time, as measured by pyrowave. Without it,
+            // fall back to the time from submission until the GPU finished.
+            double decodeTimeMs = gpuDecodeMs > 0 ? gpuDecodeMs : (CACurrentMediaTime() - decodeStartTime) * 1000.0;
+
+            // Dispatch onto our higher priority queue
+            dispatch_async(self->_vtq, ^{
+                Frame *frame = [[Frame alloc] initWithPlanes:planes releaseHandler:recycle frameNumber:frameNumber frameType:frameType pts:pts];
+                [frame setFormatDesc:(__bridge CMVideoFormatDescriptionRef)formatDesc];
+                [self enqueueFrame:frame decodeTimeMs:decodeTimeMs];
+            });
+        }];
+        if (!submitted) {
+            [[ImGuiPlots sharedInstance] observeFloat:PLOT_DROPPED value:1];
+        }
+
         return DR_OK;
     }
-
-    CMVideoFormatDescriptionRef formatDesc = [self pyroWaveFormatDescForDecodeUnit:du];
-    if (formatDesc == NULL) {
-        return DR_OK;
-    }
-
-    // Retained across the asynchronous decode; the blocks below don't do it for us
-    CFRetain(formatDesc);
-
-    int frameNumber = du->frameNumber;
-    int frameType = du->frameType;
-    CMTime pts = CMTimeMake((int64_t)du->rtpTimestamp, 90000);
-
-    BOOL submitted = [_pyroWaveDecoder decodeUnit:du completion:^(NSArray<id<MTLTexture>> *planes, dispatch_block_t recycle, double gpuDecodeMs) {
-        // Report the GPU's own decode time, as measured by pyrowave. Without it,
-        // fall back to the time from submission until the GPU finished.
-        double decodeTimeMs = gpuDecodeMs > 0 ? gpuDecodeMs : (CACurrentMediaTime() - decodeStartTime) * 1000.0;
-
-        // Dispatch onto our higher priority queue
-        dispatch_async(self->_vtq, ^{
-            Frame *frame = [[Frame alloc] initWithPlanes:planes releaseHandler:recycle frameNumber:frameNumber frameType:frameType pts:pts];
-            [frame setFormatDesc:formatDesc];
-            CFRelease(formatDesc);
-            [self enqueueFrame:frame decodeTimeMs:decodeTimeMs];
-        });
-    }];
-    if (!submitted) {
-        CFRelease(formatDesc);
-        [[ImGuiPlots sharedInstance] observeFloat:PLOT_DROPPED value:1];
-    }
-
-    return DR_OK;
 }
 
 - (void)setHdrMode:(BOOL)enabled {
