@@ -269,10 +269,11 @@ bool OutputAU::prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* opusConf
         const AudioStreamBasicDescription* asbd = [format streamDescription];
         CA_PrintASBD("OutputAU AudioStreamBasicDescription:", asbd);
 
-        const AudioChannelLayout* outLayout2 = [outLayout layout];
-        OSStatus status = AudioUnitSetProperty(m_OutputAU, kAudioUnitProperty_AudioChannelLayout, kAudioUnitScope_Input, 0, outLayout2, sizeof(AudioChannelLayout));
+        AudioChannelLayout outLayout2 = {};
+        outLayout2.mChannelLayoutTag = layout;
+        OSStatus status = AudioUnitSetProperty(m_OutputAU, kAudioUnitProperty_AudioChannelLayout, kAudioUnitScope_Input, 0, &outLayout2, sizeof(AudioChannelLayout));
         if (status != noErr) {
-            CA_LogError(status, "Failed to set OutputAU AudioChannelLayout scope=%d, layout=%d", kAudioUnitScope_Input, outLayout2);
+            CA_LogError(status, "Failed to set OutputAU AudioChannelLayout scope=%d, layout=%d", kAudioUnitScope_Input, (int)layout);
             return status;
         }
         Log(LOG_I, @"OutputAU passthrough channel layout set for %d channels", m_channelCount);
