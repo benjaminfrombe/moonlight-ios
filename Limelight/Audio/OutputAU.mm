@@ -530,59 +530,6 @@ bool OutputAU::initRingBuffer()
 
 AUSpatialMixerOutputType OutputAU::getSpatialMixerOutputType()
 {
-#if TARGET_OS_OSX
-
-    // Check if headphones are plugged in.
-    UInt32 dataSource{};
-    UInt32 size = sizeof(dataSource);
-
-    AudioObjectPropertyAddress addTransType{kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
-    OSStatus status = AudioObjectGetPropertyData(m_OutputDeviceID, &addTransType, 0, nullptr, &size, &dataSource);
-    if (status != noErr) {
-        CA_LogError(status, "Failed to get the transport type of output device");
-        return kSpatialMixerOutputType_ExternalSpeakers;
-    }
-
-    CA_FourCC(dataSource, m_OutputTransportType);
-    DEBUG_TRACE(@"OutputAU output transport type %s", m_OutputTransportType);
-
-    if (dataSource == kAudioDeviceTransportTypeHDMI) {
-        dataSource = kIOAudioOutputPortSubTypeExternalSpeaker;
-    } else if (dataSource == kAudioDeviceTransportTypeBluetooth || dataSource == kAudioDeviceTransportTypeUSB) {
-        dataSource = kIOAudioOutputPortSubTypeHeadphones;
-    } else {
-        AudioObjectPropertyAddress theAddress{kAudioDevicePropertyDataSource, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain};
-
-        status = AudioObjectGetPropertyData(m_OutputDeviceID, &theAddress, 0, nullptr, &size, &dataSource);
-        if (status != noErr) {
-            CA_LogError(status, "Couldn't determine default audio device type, defaulting to ExternalSpeakers");
-            return kSpatialMixerOutputType_ExternalSpeakers;
-        }
-    }
-
-    CA_FourCC(dataSource, m_OutputDataSource);
-    DEBUG_TRACE(@"OutputAU output data source %s", m_OutputDataSource);
-
-    switch (dataSource) {
-        case kIOAudioOutputPortSubTypeInternalSpeaker:
-            return kSpatialMixerOutputType_BuiltInSpeakers;
-            break;
-
-        case kIOAudioOutputPortSubTypeHeadphones:
-            return kSpatialMixerOutputType_Headphones;
-            break;
-
-        case kIOAudioOutputPortSubTypeExternalSpeaker:
-            return kSpatialMixerOutputType_ExternalSpeakers;
-            break;
-
-        default:
-            return kSpatialMixerOutputType_Headphones;
-            break;
-    }
-
-#else
-
     AVAudioSession *audioSession = [AVAudioSession sharedInstance];
 
     if ([audioSession.currentRoute.outputs count] != 1) {
@@ -591,8 +538,10 @@ AUSpatialMixerOutputType OutputAU::getSpatialMixerOutputType()
     }
     else {
         NSString* pType = audioSession.currentRoute.outputs.firstObject.portType;
+        DEBUG_TRACE(@"OutputAU current route %@", audioSession.currentRoute.outputs.firstObject);
         DEBUG_TRACE(@"OutputAU current route port type %@", pType);
-        if (   [pType isEqualToString:AVAudioSessionPortHeadphones]
+        if (   [pType isEqualToString:@"Bluetooth"] // newer iOS report AirPods as Bluetooth instead of BluetoothA2DP
+            || [pType isEqualToString:AVAudioSessionPortHeadphones]
             || [pType isEqualToString:AVAudioSessionPortBluetoothA2DP]
             || [pType isEqualToString:AVAudioSessionPortBluetoothLE]
             || [pType isEqualToString:AVAudioSessionPortBluetoothHFP]
@@ -607,8 +556,6 @@ AUSpatialMixerOutputType OutputAU::getSpatialMixerOutputType()
             return kSpatialMixerOutputType_ExternalSpeakers;
         }
     }
-
-#endif
 }
 
 static NSString * const SMOT[] = {
@@ -737,9 +684,6 @@ void OutputAU::refreshDeviceProperties() {
         DEBUG_TRACE(@"currentRoute: %@", currentRoute);
         DEBUG_TRACE(@"channels: %@", outputPort.channels);
     }
-
-//    DEBUG_TRACE(@"inputChannels %d, maximumOutputNumberOfChannels %d, mode %@, renderingMode %@, supportsMultichannelContent %@",
-//                inputChannels, maximumOutputNumberOfChannels, mode, renderingMode, supportsMultichannelContent);
 }
 
 bool OutputAU::stop()
