@@ -50,12 +50,12 @@ void LogTag(LogLevel level, NSString* tag, NSString* fmt, ...);
 #endif
 
 // Disable all logging in release mode for performance
-#ifdef DEBUG
+//#ifdef DEBUG
     #define Log(level, fmt, ...) \
         LogTag(level, NULL, fmt, ##__VA_ARGS__)
-#else
-    #define Log(level, fmt, ...) do {} while(0)
-#endif
+//#else
+//    #define Log(level, fmt, ...) do {} while(0)
+//#endif
 
 // FrameQueue log helpers FQLog() is a no-op unless FRAME_QUEUE_VERBOSE is defined
 
