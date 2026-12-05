@@ -1,5 +1,16 @@
 # Moonlight iOS/tvOS
 
+## This branch (andyg.ios-metal-squash)
+
+WARNING: This branch is not production ready and may contain broken and/or in-development features (listed below). You may want to change the Bundle ID and supply your own signing details. You really shouldn't use this code in a published app, but if you feel so inclined, my only request is that the app remain free for users.
+
+* Metal renderer with improved frame queue and pacing.
+* Spatial audio with head tracking when using AirPods and 5.1/7.1.
+* PyroWave support
+* tvOS support for 1080p120 and 1440p120 (https://github.com/lajoerkk/moonlight-120hz)
+* ImGui graphs
+* Improved settings
+
 [![CI](https://github.com/moonlight-stream/moonlight-ios/actions/workflows/ci.yml/badge.svg)](https://github.com/moonlight-stream/moonlight-ios/actions/workflows/ci.yml)
 
 [Moonlight for iOS/tvOS](https://moonlight-stream.org) is an open source client for [Sunshine](https://github.com/LizardByte/Sunshine) and NVIDIA GameStream. Moonlight for iOS/tvOS allows you to stream your full collection of games and apps from your powerful desktop computer to your iOS device or Apple TV.
