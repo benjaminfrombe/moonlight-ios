@@ -232,13 +232,7 @@ static NSString *interleaveStrings(NSString *str1, NSString *str2) {
             latencyString,
             stats.decodeMetrics.min, stats.decodeMetrics.max, stats.decodeMetrics.avg];
 
-    NSString *audioStatsStr = [_connection getAudioStatsString];
-    if (audioStatsStr) {
-        return interleaveStrings(videoStatsStr, audioStatsStr); // XXX clean up
-    }
-    else {
-        return videoStatsStr;
-    }
+    return videoStatsStr;
 }
 
 @end

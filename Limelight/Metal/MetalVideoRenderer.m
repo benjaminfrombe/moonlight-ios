@@ -77,7 +77,7 @@ static const NSUInteger MaxFramesInFlight = 3;
 
 // EDR tone-mapping is possible but it's unclear how
 // best to tone-map Windows content
-static BOOL useEDR = NO;
+static BOOL useEDR = YES;
 
 CFStringRef __currentColorSpace;
 
@@ -192,47 +192,18 @@ CFStringRef __currentColorSpace;
     [self reportMaxEDRHeadroom];
     [self setInitialEDRMetadata];
 
-    CFDictionaryRef ext = [frame getFormatDescExtensions];
-    CFStringRef frame_trc = CFDictionaryGetValue(ext, kCVImageBufferTransferFunctionKey);
-
-    // These can only be changed on the main thread
-    dispatch_sync(dispatch_get_main_queue(), ^{
-        layer.wantsExtendedDynamicRangeContent = YES;
-        layer.pixelFormat = MTLPixelFormatRGBA16Float;
-
-        CFStringRef name;
-        switch (colorspace) {
-            case COLORSPACE_REC_2020:
-                name = kCGColorSpaceExtendedLinearITUR_2020;
-                break;
-            case COLORSPACE_REC_601:
-                name = kCGColorSpaceExtendedLinearSRGB;
-                break;
-            case COLORSPACE_REC_709:
-            default:
-                name = kCGColorSpaceExtendedLinearSRGB;
-                break;
-        }
-
-        CGColorSpaceRef colorspace = CGColorSpaceCreateWithName(name);
-        layer.colorspace = colorspace;
-        CGColorSpaceRelease(colorspace);
-
-        CFDataRef masteringDisplayColorVolume = CVBufferCopyAttachment(frame.pixelBuffer, kCVImageBufferMasteringDisplayColorVolumeKey, nil);
-        CFDataRef contentLightLevel = CVBufferCopyAttachment(frame.pixelBuffer, kCVImageBufferContentLightLevelInfoKey, nil);
-        if (masteringDisplayColorVolume) {
-            // This tone-mapper does receive the host's max nits in MDCV when connecting to Windows,
-            // but I think using this for tone-mapping would break apps not using system calibration (most apps).
-            layer.EDRMetadata = [CAEDRMetadata HDR10MetadataWithDisplayInfo:(__bridge NSData *)masteringDisplayColorVolume
-                                                                contentInfo:contentLightLevel ? (__bridge NSData *)contentLightLevel : nil
-                                                         opticalOutputScale:100.0f];
-        } else {
-            layer.EDRMetadata = [CAEDRMetadata HDR10MetadataWithMinLuminance:0.005f
-                                                                maxLuminance:1000.0f
-                                                          opticalOutputScale:100.0f];
-        }
-        LogOnce(LOG_I, @"EDRMetadata set to colorspace %@, transfer function %@, %@", layer.colorspace, frame_trc, layer.EDRMetadata);
-    });
+    CFDataRef masteringDisplayColorVolume = CVBufferCopyAttachment(frame.pixelBuffer, kCVImageBufferMasteringDisplayColorVolumeKey, nil);
+    CFDataRef contentLightLevel = CVBufferCopyAttachment(frame.pixelBuffer, kCVImageBufferContentLightLevelInfoKey, nil);
+    if (masteringDisplayColorVolume) {
+        // This tone-mapper does receive the host's max nits in MDCV when connecting to Windows,
+        // but I think using this for tone-mapping would break apps not using system calibration (most apps).
+        layer.EDRMetadata = [CAEDRMetadata HDR10MetadataWithDisplayInfo:(__bridge NSData *)masteringDisplayColorVolume
+                                                            contentInfo:contentLightLevel ? (__bridge NSData *)contentLightLevel : nil
+                                                     opticalOutputScale:203.0f];
+    } else {
+        layer.EDRMetadata = nil;
+    }
+    LogOnce(LOG_I, @"EDRMetadata set to %@", layer.EDRMetadata);
 }
 #endif
 
@@ -316,26 +287,30 @@ CFStringRef __currentColorSpace;
                                                                        : [NSString stringWithFormat:@"Unknown: %lu", (unsigned long)layer.pixelFormat]);
             }
 
-#if TARGET_OS_TV
             // These can only be changed on the main thread
             dispatch_sync(dispatch_get_main_queue(), ^{
+#if !TARGET_OS_TV
+                if (isHDR) {
+                    layer.wantsExtendedDynamicRangeContent = YES;
+                }
+#endif
                 layer.colorspace = newColorSpace;
                 layer.pixelFormat = newPixelFormat;
             });
-#else
+
+#if !TARGET_OS_TV
             if (useEDR && [CAEDRMetadata isAvailable]) {
-                [self applyEDRFromFrame:frame withColorspace:colorspace toLayer:layer];
-            } else {
-                // These can only be changed on the main thread
-                dispatch_sync(dispatch_get_main_queue(), ^{
-                    if (isHDR) {
-                        layer.wantsExtendedDynamicRangeContent = YES;
-                    }
-                    layer.colorspace = newColorSpace;
-                    layer.pixelFormat = newPixelFormat;
-                });
+                CFDictionaryRef ext = [frame getFormatDescExtensions];
+                NSString* frame_trc = (__bridge NSString *)CFDictionaryGetValue(ext, kCVImageBufferTransferFunctionKey);
+                if ([frame_trc isEqualToString:@"SMPTE_ST_2084_PQ"]) {
+                    [self applyEDRFromFrame:frame withColorspace:colorspace toLayer:layer];
+                }
+                else {
+                    layer.EDRMetadata = nil;
+                }
             }
 #endif
+
             if (__currentColorSpace) {
                 CFRelease(__currentColorSpace);
             }
