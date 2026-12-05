@@ -982,6 +982,23 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
             limeController.supportedEmulationFlags = EMULATING_SPECIAL | EMULATING_SELECT;
             limeController.gamepad = controller;
 
+            // XXX This seems to be how more modern input code works...
+//            GCControllerLiveInput* input = controller.input;
+//            input.inputStateQueueDepth = 20;
+//            input.inputStateAvailableHandler = ^(__kindof id<GCDevicePhysicalInput> physicalInput) {
+//                id<GCDevicePhysicalInputState, GCDevicePhysicalInputStateDiff> nextInputState;
+//                int count = 0;
+//                while ((nextInputState = [input nextInputState])) {
+//                    Log(LOG_I, @"controller input state (queue %d) (latency %.3fms): %@",
+//                        ++count,
+//                        (CACurrentMediaTime() - nextInputState.lastEventTimestamp) * 1000.0,
+//                        nextInputState);
+//                    for (id<GCPhysicalInputElement> changedElement in nextInputState.changedElements) {
+//                        Log(LOG_I, @"  changed: %@", changedElement);
+//                    }
+//                }
+//            };
+
             // If this is player 0, it shares state with the OSC
             limeController.mergedWithController = _oscController;
             _oscController.mergedWithController = limeController;
@@ -1179,10 +1196,9 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     
     if (@available(iOS 14.0, tvOS 14.0, *)) {
         _mouseConnectObserver = [[NSNotificationCenter defaultCenter] addObserverForName:GCMouseDidConnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-            Log(LOG_I, @"Mouse connected!");
-            
             GCMouse* mouse = note.object;
-            
+            Log(LOG_I, @"Mouse connected: %@", mouse);
+
             // Register for mouse events
             [self registerMouseCallbacks: mouse];
 
@@ -1193,10 +1209,9 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
             [self->_delegate mousePresenceChanged];
         }];
         _mouseDisconnectObserver = [[NSNotificationCenter defaultCenter] addObserverForName:GCMouseDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-            Log(LOG_I, @"Mouse disconnected!");
-            
             GCMouse* mouse = note.object;
-            
+            Log(LOG_I, @"Mouse disconnected: %@", mouse);
+
             // Unregister for mouse events
             [self unregisterMouseCallbacks: mouse];
 
@@ -1227,6 +1242,7 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
 {
     for (Controller* controller in [_controllers allValues]) {
         // Report the controller arrival to the host if we haven't done so yet
+        Log(LOG_I, @"Reporting controller arrival: %@", controller);
         [self reportControllerArrival:controller];
     }
 }
