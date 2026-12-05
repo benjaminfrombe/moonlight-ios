@@ -28,3 +28,8 @@
 #endif
 
 #import "MetalConfig.h"
+
+#if TARGET_OS_TV
+// define to support 120hz via CADisplay
+#define ALLOW_PRIVATE_API 1
+#endif

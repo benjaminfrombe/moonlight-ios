@@ -31,12 +31,51 @@
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
 #else
+#import <math.h>
+#import <objc/message.h>
 #import <sys/utsname.h>
 #endif
 
 #import <VideoToolbox/VideoToolbox.h>
 
 #include <Limelight.h>
+
+#if TARGET_OS_TV && ALLOW_PRIVATE_API
+static BOOL mlV03Has120HzMode(NSInteger width, NSInteger height) {
+    BOOL has120 = NO;
+    if (!((width == 1920 && height == 1080) ||
+          (width == 2560 && height == 1440))) {
+        return NO;
+    }
+    @try {
+        Class cls = NSClassFromString(@"CADisplay");
+        SEL sel = NSSelectorFromString(@"displays");
+        if (!cls || ![cls respondsToSelector:sel]) return NO;
+        NSArray *displays = ((id (*)(id, SEL))objc_msgSend)(cls, sel);
+        for (NSObject *display in displays) {
+            if (![[display valueForKey:@"name"] isEqualToString:@"TVOut"] ||
+                ![display respondsToSelector:NSSelectorFromString(@"setCurrentMode:")]) continue;
+            NSObject *currentMode = [display valueForKey:@"currentMode"];
+            double currentHz = [[currentMode valueForKey:@"refreshRate"] doubleValue];
+            Log(LOG_I, @"120hz Display: %@, currentMode: %@ %f", display, currentMode, currentHz);
+            for (NSObject *mode in [display valueForKey:@"availableModes"]) {
+                NSInteger w = [[mode valueForKey:@"width"] integerValue];
+                NSInteger h = [[mode valueForKey:@"height"] integerValue];
+                double hz = [[mode valueForKey:@"refreshRate"] doubleValue];
+                NSString *hdr = [[mode valueForKey:@"hdrMode"] description];
+                Log(LOG_I, @"120hz Mode: %@ %f %@", mode, hz, hdr);
+                if (w == width && h == height && fabs(120.0 - hz) < 0.15) {
+                    Log(LOG_I, @"Found 120hz display mode: %@", mode);
+                    has120 = YES;
+                }
+            }
+        }
+    } @catch (NSException *exception) {
+        NSLog(@"120Hz capability probe failed: %@", exception.reason);
+    }
+    return has120;
+}
+#endif
 
 @implementation MainFrameViewController {
     NSOperationQueue* _opQueue;
@@ -643,11 +682,25 @@ static NSMutableSet* hostList;
     _streamConfig.frameRate = [streamSettings.framerate intValue];
     if (@available(iOS 10.3, *)) {
         // Don't stream more FPS than the display can show
-        if (_streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
+
+#if TARGET_OS_TV && ALLOW_PRIVATE_API
+        BOOL mlAllow120Hz =
+            _streamConfig.frameRate == 120 &&
+            mlV03Has120HzMode([streamSettings.width intValue],
+                              [streamSettings.height intValue]);
+#else
+        BOOL mlAllow120Hz = NO;
+#endif
+
+        if (!mlAllow120Hz &&
+            _streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
             _streamConfig.frameRate = (int)[UIScreen mainScreen].maximumFramesPerSecond;
             Log(LOG_W, @"Clamping FPS to maximum refresh rate: %d", _streamConfig.frameRate);
         }
     }
+
+    // XXX tvOS: could also use private API to obtain actual refresh rate
+    // to send with clientRefreshRateX100 for NTSC support
 
     _streamConfig.height = [streamSettings.height intValue];
     _streamConfig.width = [streamSettings.width intValue];

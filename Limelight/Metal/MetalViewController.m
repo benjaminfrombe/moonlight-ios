@@ -73,6 +73,14 @@ The implementation of the cross-platform game view controller.
     view.metalLayer.pixelFormat = renderer.colorPixelFormat;
     view.metalLayer.maximumDrawableCount = 3;
 
+    view.metalLayer.developerHUDProperties = @{
+        @"MTL_HUD_OPACITY": @0.8,
+        @"MTL_HUD_DISABLE_MENU_BAR": @0,
+        @"MTL_HUD_ALIGNMENT": @"bottomright",
+        @"MTL_HUD_ELEMENTS": @"device,rosetta,layersize,layerscale,memory,fps,frameinterval,frameintervalgraph,frameintervalhistogram,presentdelay,gputime,thermal,refreshrate,gamemode,client",
+        @"MTL_HUD_SHOW_METRICS_RANGE": @1,
+    };
+
     // We need a no-op displaylink timer or iOS can decide to run at 60fps
     // The overhead from this should be minimal.
     _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayLinkHandler:)];

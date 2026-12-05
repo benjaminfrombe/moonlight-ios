@@ -100,29 +100,29 @@ void DrCleanup(void)
         case VIDEO_FORMAT_H264:
             return @"H.264";
         case VIDEO_FORMAT_H264_HIGH8_444:
-            return @"H.264 (4:4:4)";
+            return @"H.264 4:4:4";
         case VIDEO_FORMAT_H265:
             return @"HEVC";
         case VIDEO_FORMAT_H265_REXT8_444:
-            return @"HEVC (4:4:4)";
+            return @"HEVC 4:4:4";
         case VIDEO_FORMAT_H265_MAIN10:
             if (LiGetCurrentHostDisplayHdrMode()) {
-                return @"HEVC Main 10 HDR";
+                return @"HEVC 10-bit HDR";
             }
             else {
-                return @"HEVC Main 10 SDR";
+                return @"HEVC 10-bit SDR";
             }
         case VIDEO_FORMAT_H265_REXT10_444:
             if (LiGetCurrentHostDisplayHdrMode()) {
-                return @"HEVC Main 10 HDR (4:4:4)";
+                return @"HEVC 10-bit HDR 4:4:4";
             }
             else {
-                return @"HEVC Main 10 SDR (4:4:4)";
+                return @"HEVC 10-bit SDR 4:4:4";
             }
         case VIDEO_FORMAT_AV1_MAIN8:
             return @"AV1";
         case VIDEO_FORMAT_AV1_HIGH8_444:
-            return @"AV1 (4:4:4)";
+            return @"AV1 4:4:4";
         case VIDEO_FORMAT_AV1_MAIN10:
             if (LiGetCurrentHostDisplayHdrMode()) {
                 return @"AV1 10-bit HDR";
@@ -132,15 +132,15 @@ void DrCleanup(void)
             }
         case VIDEO_FORMAT_AV1_HIGH10_444:
             if (LiGetCurrentHostDisplayHdrMode()) {
-                return @"AV1 10-bit HDR (4:4:4)";
+                return @"AV1 10-bit HDR 4:4:4";
             }
             else {
-                return @"AV1 10-bit SDR (4:4:4)";
+                return @"AV1 10-bit SDR 4:4:4";
             }
         case VIDEO_FORMAT_PYROWAVE:
             return @"PyroWave";
         case VIDEO_FORMAT_PYROWAVE_444:
-            return @"PyroWave (4:4:4)";
+            return @"PyroWave 4:4:4";
         case VIDEO_FORMAT_PYROWAVE10_420:
             if (LiGetCurrentHostDisplayHdrMode()) {
                 return @"PyroWave 10-bit HDR";
@@ -150,13 +150,13 @@ void DrCleanup(void)
             }
         case VIDEO_FORMAT_PYROWAVE10_444:
             if (LiGetCurrentHostDisplayHdrMode()) {
-                return @"PyroWave 10-bit HDR (4:4:4)";
+                return @"PyroWave 10-bit HDR 4:4:4";
             }
             else {
-                return @"PyroWave 10-bit SDR (4:4:4)";
+                return @"PyroWave 10-bit SDR 4:4:4";
             }
         default:
-            return @"UNKNOWN";
+            return @"Unknown";
     }
 }
 
@@ -488,6 +488,14 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.width = config.width;
     _streamConfig.height = config.height;
     _streamConfig.fps = config.frameRate;
+#if TARGET_OS_TV
+    if (_streamConfig.fps == 120) {
+        // XXX Hidden 120hz modes might choose a 119.88hz mode or a 120.0hz mode
+        // LG uses 119.88 for 1080p and 120 for 1440p. This should check the current mode
+        // but requesting 119.88fps will work fine for now.
+        _streamConfig.clientRefreshRateX100 = 11988;
+    }
+#endif
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
