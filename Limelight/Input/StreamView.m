@@ -549,6 +549,31 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     if (@available(iOS 13.4, tvOS 13.4, *)) {
         for (UIPress* press in presses) {
+#if TARGET_OS_TV
+            // Play/Pause held: temporary scroll modifier; intercept so it does not disconnect.
+            if (press.key == nil && press.type == UIPressTypePlayPause) {
+#if DEBUG_SCROLL_LOG
+                ScrollDbg(@"playpause press");
+#endif
+                // Toggle scroll mode on/off: the iPhone Remote ends a held
+                // Play/Pause press after a few seconds, so holding is unreliable.
+                if ([_touchHandler isKindOfClass:[RelativeTouchHandler class]]) {
+                    RelativeTouchHandler* rth = (RelativeTouchHandler*)_touchHandler;
+                    rth.scrollModifierHeld = !rth.scrollModifierHeld;
+                    [rth setScrollModeActive:rth.scrollModifierHeld];
+                    if (rth.scrollModifierHeld) {
+                        [rth showScrollIndicator];
+                    } else {
+                        [rth hideScrollIndicator];
+                    }
+                }
+                handled = YES;
+                continue;
+            }
+#endif
+#if DEBUG_SCROLL_LOG
+            ScrollDbg(@"pressesBegan key=%d type=%ld", press.key != nil, (long)press.type);
+#endif
             // For now, we'll treated it as handled if we handle at least one of the
             // UIPress events inside the set.
             if ([KeyboardSupport sendKeyEventForPress:press down:YES]) {
@@ -568,6 +593,12 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     
     if (@available(iOS 13.4, tvOS 13.4, *)) {
         for (UIPress* press in presses) {
+#if TARGET_OS_TV
+            if (press.key == nil && press.type == UIPressTypePlayPause) {
+                handled = YES;
+                continue;
+            }
+#endif
             // For now, we'll treated it as handled if we handle at least one of the
             // UIPress events inside the set.
             if ([KeyboardSupport sendKeyEventForPress:press down:NO]) {
