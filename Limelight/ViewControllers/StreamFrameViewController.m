@@ -228,8 +228,9 @@
     [self returnToMainFrame];
 }
 - (void)controllerPlayPauseButtonPressed:(id)sender {
-    Log(LOG_I, @"Play/Pause button pressed -- backing out of stream");
-    [self returnToMainFrame];
+    // Play/Pause is used as the scroll-mode toggle in StreamView; do not
+    // leave the stream on a single press.
+    Log(LOG_I, @"Play/Pause button pressed -- scroll toggle handled in StreamView");
 }
 - (void)remoteSelectButtonDoublePressed:(id)sender {
     Log(LOG_I, @"Select button double-tapped -- toggling stats");
@@ -324,7 +325,8 @@
 
     [self.view addGestureRecognizer:_menuTapGestureRecognizer];
     [self.view addGestureRecognizer:_menuDoubleTapGestureRecognizer];
-    [self.view addGestureRecognizer:_playPauseTapGestureRecognizer];
+    // _playPauseTapGestureRecognizer intentionally not added: Play/Pause
+    // toggles scroll mode in StreamView instead of exiting the stream.
     [self.view addGestureRecognizer:_remoteDoubleSelectRecognizer];
 
     // we need to tell the other remote handler in RelativeTouchHandler to wait for our double-select
