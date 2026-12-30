@@ -261,6 +261,7 @@ CFStringRef __currentColorSpace;
     BOOL fullRange = NO;
     int colorspace = [self getFrameColorspaceAndRange:frame isFullRange:&fullRange];
     if (colorspace != _lastColorSpace || fullRange != _lastFullRange) {
+
         CGColorSpaceRef newColorSpace = nil;
         MTLPixelFormat newPixelFormat = layer.pixelFormat;
         BOOL isHDR = NO;
@@ -268,7 +269,11 @@ CFStringRef __currentColorSpace;
 
         switch (colorspace) {
             case COLORSPACE_REC_709:
-                newColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_709);
+                // The macOS/Lumax SDR stream is captured as sRGB-encoded RGB converted
+                // with the BT.709 matrix. Tagging the layer as ITU-R 709 (BT.709 transfer)
+                // lifts the midtones and looks low-contrast on an SDR TV, so label the
+                // decoded RGB as sRGB.
+                newColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
                 newPixelFormat = MTLPixelFormatBGRA8Unorm;
                 paramBuffer.cscParams = (fullRange ? k_CscParams_Bt709Full : k_CscParams_Bt709Lim);
                 break;
@@ -291,6 +296,7 @@ CFStringRef __currentColorSpace;
                 newPixelFormat = MTLPixelFormatBGRA8Unorm;
                 paramBuffer.cscParams = (fullRange ? k_CscParams_Bt601Full : k_CscParams_Bt601Lim);
         }
+
 
         // The CAMetalLayer retains the CGColorSpace
         if (newColorSpace || newPixelFormat != layer.pixelFormat) {
