@@ -130,6 +130,15 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     if (status != noErr) {
         Log(LOG_E, @"Failed to create VTDecompressionSession, status %d", status);
     }
+    else {
+        // Ask VideoToolbox to prioritize low latency over decode quality
+        OSStatus rtStatus = VTSessionSetProperty(_decompressionSession,
+                                                 kVTDecompressionPropertyKey_RealTime,
+                                                 kCFBooleanTrue);
+        if (rtStatus != noErr) {
+            Log(LOG_W, @"Failed to set realtime decode property, status %d", rtStatus);
+        }
+    }
 }
 
 - (void)setupDecompressionSession {
@@ -140,8 +149,13 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     if (self->_videoFormat & VIDEO_FORMAT_MASK_YUV444) {
         pixelFormat = @(kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange);
     }
-    else {
+    else if (self->_videoFormat & VIDEO_FORMAT_MASK_10BIT) {
+        // HDR / 10-bit stream: keep 10-bit surfaces so HDR tone mapping still works
         pixelFormat = @(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange);
+    }
+    else {
+        // 8-bit SDR stream: request 8-bit surfaces to halve decoder output and GPU upload bandwidth
+        pixelFormat = @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
     }
 #endif
 
